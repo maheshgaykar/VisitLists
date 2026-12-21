@@ -8,4 +8,4 @@ Build the app they use: log a visit, see today's visits, and trust that nothing 
 
 | Offline Visit |
 | :---: |
-| <img src=https://github.com/maheshgaykar/VisitLists/blob/ed13157741f67eee0b440394304f7020467b1e52/Error.png" |
+| <img src=https://github.com/maheshgaykar/VisitLists/blob/ed13157741f67eee0b440394304f7020467b1e52/Error.png" width="250" />|
