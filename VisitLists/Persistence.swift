@@ -6,52 +6,115 @@
 //
 
 import CoreData
+import Foundation
 
-struct PersistenceController {
+enum VisitOutcome: String, CaseIterable, Identifiable {
+    case orderPlaced = "Order Placed"
+    case followUpNeeded = "Follow-Up Needed"
+    case ownerUnavailable = "Owner Unavailable"
+    case notInterested = "Not Interested"
+    
+    var id: String { rawValue }
+}
+
+enum SyncStatus: String {
+    case pending = "Pending"
+    case syncing = "Syncing..."
+    case synced = "Synced"
+    case failed = "Failed"
+}
+
+@objc(ShopVisit)
+public class ShopVisit: NSManagedObject, Identifiable {
+    @NSManaged public var id: UUID
+    @NSManaged public var shopName: String
+    @NSManaged public var outcomeRaw: String
+    @NSManaged public var note: String
+    @NSManaged public var timestamp: Date
+    @NSManaged public var syncStatusRaw: String
+    @NSManaged public var retryCount: Int16
+    
+    var outcome: VisitOutcome {
+        get { VisitOutcome(rawValue: outcomeRaw) ?? .followUpNeeded }
+        set { outcomeRaw = newValue.rawValue }
+    }
+    
+    var syncStatus: SyncStatus {
+        get { SyncStatus(rawValue: syncStatusRaw) ?? .pending }
+        set { syncStatusRaw = newValue.rawValue }
+    }
+}
+
+final class PersistenceController {
     static let shared = PersistenceController()
-
-    @MainActor
-    static let preview: PersistenceController = {
-        let result = PersistenceController(inMemory: true)
-        let viewContext = result.container.viewContext
-        for _ in 0..<10 {
-            let newItem = Item(context: viewContext)
-            newItem.timestamp = Date()
-        }
-        do {
-            try viewContext.save()
-        } catch {
-            // Replace this implementation with code to handle the error appropriately.
-            // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-            let nsError = error as NSError
-            fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
-        }
-        return result
-    }()
-
     let container: NSPersistentContainer
-
+    
     init(inMemory: Bool = false) {
-        container = NSPersistentContainer(name: "VisitLists")
+        let model = Self.createManagedObjectModel()
+        container = NSPersistentContainer(name: "FieldVisitsModel", managedObjectModel: model)
+        
         if inMemory {
-            container.persistentStoreDescriptions.first!.url = URL(fileURLWithPath: "/dev/null")
+            container.persistentStoreDescriptions.first?.url = URL(fileURLWithPath: "/dev/null")
         }
-        container.loadPersistentStores(completionHandler: { (storeDescription, error) in
+        
+        container.loadPersistentStores { _, error in
             if let error = error as NSError? {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-
-                /*
-                 Typical reasons for an error here include:
-                 * The parent directory does not exist, cannot be created, or disallows writing.
-                 * The persistent store is not accessible, due to permissions or data protection when the device is locked.
-                 * The device is out of space.
-                 * The store could not be migrated to the current model version.
-                 Check the error message to determine what the actual problem was.
-                 */
-                fatalError("Unresolved error \(error), \(error.userInfo)")
+                fatalError("Core Data failed to load: \(error), \(error.userInfo)")
             }
-        })
+        }
+        
         container.viewContext.automaticallyMergesChangesFromParent = true
+        container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+    }
+    
+    private static func createManagedObjectModel() -> NSManagedObjectModel {
+        let model = NSManagedObjectModel()
+        
+        let entity = NSEntityDescription()
+        entity.name = "ShopVisit"
+        entity.managedObjectClassName = NSStringFromClass(ShopVisit.self)
+        
+        let idAttr = NSAttributeDescription()
+        idAttr.name = "id"
+        idAttr.attributeType = .UUIDAttributeType
+        idAttr.isOptional = false
+        
+        let shopNameAttr = NSAttributeDescription()
+        shopNameAttr.name = "shopName"
+        shopNameAttr.attributeType = .stringAttributeType
+        shopNameAttr.isOptional = false
+        
+        let outcomeAttr = NSAttributeDescription()
+        outcomeAttr.name = "outcomeRaw"
+        outcomeAttr.attributeType = .stringAttributeType
+        outcomeAttr.isOptional = false
+        
+        let noteAttr = NSAttributeDescription()
+        noteAttr.name = "note"
+        noteAttr.attributeType = .stringAttributeType
+        noteAttr.isOptional = false
+        
+        let timestampAttr = NSAttributeDescription()
+        timestampAttr.name = "timestamp"
+        timestampAttr.attributeType = .dateAttributeType
+        timestampAttr.isOptional = false
+        
+        let syncStatusAttr = NSAttributeDescription()
+        syncStatusAttr.name = "syncStatusRaw"
+        syncStatusAttr.attributeType = .stringAttributeType
+        syncStatusAttr.isOptional = false
+        
+        let retryCountAttr = NSAttributeDescription()
+        retryCountAttr.name = "retryCount"
+        retryCountAttr.attributeType = .integer16AttributeType
+        retryCountAttr.defaultValue = 0
+        retryCountAttr.isOptional = false
+        
+        entity.properties = [
+            idAttr, shopNameAttr, outcomeAttr, noteAttr,
+            timestampAttr, syncStatusAttr, retryCountAttr
+        ]
+        model.entities = [entity]
+        return model
     }
 }
